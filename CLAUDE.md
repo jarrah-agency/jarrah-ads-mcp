@@ -111,16 +111,18 @@ session contextvar.
 MCP client → GET /authorize
   → authorize() stores pending state → redirects to Google OAuth
 Google → GET /oauth/google/callback
-  → exchanges Google code for Google refresh token
+  → if pending row already has google_rt_enc (browser retry): reuses stored token
+  → otherwise: exchanges Google code for Google refresh token, stores in pending row
   → lists accessible Google Ads accounts
   → single account: auto-selects; multiple: shows HTML account picker
   → stores account selection + bing_state in pending row
   → if BING_CLIENT_ID unset: creates MCP auth code immediately (no Bing token)
-  → if BING_CLIENT_ID set: redirects to Microsoft OAuth
+  → if BING_CLIENT_ID set: shows choice page (Connect Microsoft / Skip)
+User clicks "Connect Microsoft Advertising" → navigates to Microsoft OAuth
+  (or clicks "Skip — Google Ads only" → GET /oauth/microsoft/skip → MCP code with no Bing token)
 Microsoft → GET /oauth/microsoft/callback
   → exchanges Microsoft code for Bing refresh token
   → creates MCP auth code → redirects back to MCP client redirect_uri
-  (user may skip via GET /oauth/microsoft/skip → MCP code with no Bing token)
 MCP client → POST /token
   → exchange_authorization_code() mints MCP access+refresh tokens
   → tokens carry (encrypted Google RT, customer_id, login_customer_id, encrypted Bing RT)
@@ -128,6 +130,12 @@ MCP tool call → bearer token verified via load_access_token()
   → GadsAccessToken contains decrypted google_refresh_token + bing_refresh_token
   → Google tools call _creds(); Bing tools call _bing_rt()
 ```
+
+The Google callback includes **auth code replay protection**: if the browser retries the callback
+URL (common in OAuth popups that reload), the already-stored refresh token is reused instead of
+attempting to re-exchange the consumed auth code. The Microsoft step uses a **choice page** with
+plain `<a href>` links instead of an automatic redirect, because some MCP client OAuth popups
+(e.g. Claude.ai) don't follow cross-origin 302 redirects from form POST responses.
 
 ### Key types
 
