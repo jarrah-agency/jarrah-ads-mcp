@@ -523,37 +523,43 @@ async def google_callback(request: Request) -> Response:
     if pending is None or pending["expires_at"] < int(time.time()):
         return _html("<h2>Authorization expired or not found</h2>", status_code=400)
 
-    # Exchange Google auth code for Google tokens
-    google_redirect_uri = f"{SERVER_URL}/oauth/google/callback"
-    async with httpx.AsyncClient() as client:
-        resp = await client.post(
-            "https://oauth2.googleapis.com/token",
-            data={
-                "code": google_code,
-                "client_id": os.environ["GOOGLE_ADS_CLIENT_ID"],
-                "client_secret": os.environ["GOOGLE_ADS_CLIENT_SECRET"],
-                "redirect_uri": google_redirect_uri,
-                "grant_type": "authorization_code",
-            },
-        )
+    # If the pending row already has a Google refresh token, the auth code was
+    # already exchanged (browser retry / popup reload).  Reuse the stored token.
+    if pending.get("google_rt_enc"):
+        google_rt_enc = pending["google_rt_enc"]
+        google_refresh_token = decrypt(google_rt_enc)
+    else:
+        # Exchange Google auth code for Google tokens
+        google_redirect_uri = f"{SERVER_URL}/oauth/google/callback"
+        async with httpx.AsyncClient() as client:
+            resp = await client.post(
+                "https://oauth2.googleapis.com/token",
+                data={
+                    "code": google_code,
+                    "client_id": os.environ["GOOGLE_ADS_CLIENT_ID"],
+                    "client_secret": os.environ["GOOGLE_ADS_CLIENT_SECRET"],
+                    "redirect_uri": google_redirect_uri,
+                    "grant_type": "authorization_code",
+                },
+            )
 
-    if resp.status_code != 200:
-        log.error("Google token exchange failed: %s", resp.text)
-        return _html("<h2>Google token exchange failed</h2>", status_code=500)
+        if resp.status_code != 200:
+            log.error("Google token exchange failed: %s", resp.text)
+            return _html("<h2>Google token exchange failed</h2>", status_code=500)
 
-    token_data = resp.json()
-    google_refresh_token = token_data.get("refresh_token")
-    if not google_refresh_token:
-        return _html(
-            "<h2>Google did not return a refresh token.</h2>"
-            "<p>Try revoking access at myaccount.google.com/permissions and retrying.</p>",
-            status_code=400,
-        )
+        token_data = resp.json()
+        google_refresh_token = token_data.get("refresh_token")
+        if not google_refresh_token:
+            return _html(
+                "<h2>Google did not return a refresh token.</h2>"
+                "<p>Try revoking access at myaccount.google.com/permissions and retrying.</p>",
+                status_code=400,
+            )
 
-    google_rt_enc = encrypt(google_refresh_token)
+        google_rt_enc = encrypt(google_refresh_token)
 
-    # Store encrypted refresh token in the pending row for the account picker
-    await asyncio.to_thread(_db.update_pending_google_rt, google_state, google_rt_enc)
+        # Store encrypted refresh token in the pending row for the account picker
+        await asyncio.to_thread(_db.update_pending_google_rt, google_state, google_rt_enc)
 
     # List accessible Google Ads accounts. A failure here is retryable and must
     # not fall through into saving an account id.
@@ -813,9 +819,21 @@ async def _finalize_account(
         "scope": "https://ads.microsoft.com/msads.manage offline_access",
         "state": bing_state,
     })
-    return RedirectResponse(
-        f"https://login.microsoftonline.com/common/oauth2/v2.0/authorize?{ms_params}",
-        status_code=302,
+    ms_url = f"https://login.microsoftonline.com/common/oauth2/v2.0/authorize?{ms_params}"
+    skip_url = f"/oauth/microsoft/skip?state={bing_state}"
+    return _html(
+        f"""<h1>Google Ads connected</h1>
+<p>Would you also like to connect Microsoft Advertising (Bing Ads)?</p>
+<div style="display:flex;gap:12px;margin-top:24px;">
+  <a href="{_h(ms_url)}"
+     style="background:#0078d4;color:white;text-decoration:none;padding:10px 24px;
+            border-radius:4px;font-size:1rem;">Connect Microsoft Advertising</a>
+  <a href="{_h(skip_url)}"
+     style="background:#666;color:white;text-decoration:none;padding:10px 24px;
+            border-radius:4px;font-size:1rem;">Skip \u2014 Google Ads only</a>
+</div>
+<p style="margin-top:16px;color:#666;font-size:0.9rem;">
+  You can always reconnect later to add Microsoft Advertising.</p>""",
     )
 
 
