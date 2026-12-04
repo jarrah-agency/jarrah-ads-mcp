@@ -147,7 +147,7 @@ async def run_gaql(query: str) -> str:
       segments.date DURING LAST_30_DAYS
       segments.date BETWEEN 'YYYY-MM-DD' AND 'YYYY-MM-DD'
 
-    Limit results with LIMIT N (max 100).
+    Limit results with LIMIT N (max 200).
 
     Common resources: campaign, ad_group, keyword_view, search_term_view,
     geographic_view, user_location_view, gender_view, age_range_view,

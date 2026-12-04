@@ -261,7 +261,7 @@ Note: Fly.io deploys install from local source via Docker (`pip install .`), so 
 
 ## GAQL notes
 
-- `run_gaql` uses `ga_service.search()` (not `search_stream`) — suitable for ad-hoc queries up to 100 rows.
+- `run_gaql` uses `ga_service.search()` (not `search_stream`) — suitable for ad-hoc queries up to 200 rows.
 - Always include a date filter; Google Ads API rejects most queries without one.
 - Customer ID dashes are stripped inside `run_gaql` before the API call.
 - The `_compact()` helper in `google_ads_tools.py` recursively drops keys with empty dict, empty list,
