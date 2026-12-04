@@ -48,13 +48,13 @@ async def run_gaql(
         return "Query returned no results."
 
     truncated = False
-    if len(result) > 100:
-        result = result[:100]
+    if len(result) > 200:
+        result = result[:200]
         truncated = True
 
     output = json.dumps(result, indent=2, default=str)
     if truncated:
-        output += "\n\n[Results truncated to 100 rows]"
+        output += "\n\n[Results truncated to 200 rows]"
     log.info("GAQL returned %d rows for customer %s", len(result), customer_id)
     return output
 
